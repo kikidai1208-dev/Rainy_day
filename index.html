@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>雨天上學路</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+    body {
+      margin: 0;
+      padding: 0;
+      background: #1a1d24;
+      color: #f5f5f5;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    #game-wrapper {
+      position: relative;
+      width: 960px;
+      max-width: 100vw;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+    }
+    #scene-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: opacity 0.35s ease;
+    }
+    #rain-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+    #player {
+      position: absolute;
+      bottom: 6%;
+      left: 120px;
+      height: 62%;
+      width: auto;
+      transform-origin: bottom center;
+      pointer-events: none;
+      z-index: 3;
+      transition: filter 0.2s;
+    }
+    /* 針對黑底的 walk_normal.jpg 使用去背混合模式 */
+    .blend-walk {
+      mix-blend-mode: screen;
+    }
+    #interact-hint {
+      position: absolute;
+      top: 14%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(20, 24, 32, 0.85);
+      color: #ffd966;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 15px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      border: 1px solid rgba(255, 217, 102, 0.5);
+      z-index: 5;
+      opacity: 0;
+      transition: opacity 0.2s;
+      pointer-events: none;
+    }
+    #interact-hint.show {
+      opacity: 1;
+    }
+    #hud {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 5;
+      pointer-events: none;
+    }
+    .badge {
+      background: rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(4px);
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+    }
+    #dialogue-box {
+      position: absolute;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 86%;
+      background: rgba(22, 26, 36, 0.88);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 14px 20px;
+      z-index: 6;
+      display: none;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    }
+    #dialogue-box.show {
+      display: block;
+    }
+    #dialogue-text {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.55;
+      color: #f8f9fa;
+    }
+    #dialogue-tip {
+      margin-top: 6px;
+      font-size: 12px;
+      color: #adb5bd;
+      text-align: right;
+    }
+    #fade-overlay {
+      position: absolute;
+      inset: 0;
+      background: #0d1016;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      z-index: 10;
+    }
+    #fade-overlay.show {
+      opacity: 1;
+    }
+    #controls {
+      margin-top: 14px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .ctrl-btn {
+      background: #2b303c;
+      color: #fff;
+      border: 1px solid #444b5c;
+      border-radius: 8px;
+      padding: 8px 18px;
+      font-size: 15px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .ctrl-btn:hover, .ctrl-btn:active {
+      background: #3d4558;
+    }
+    .ctrl-btn.primary {
+      background: #e6b84c;
+      color: #1a1d24;
+      border-color: #f3c861;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-wrapper">
+    <img id="scene-bg" src="home.png" alt="Scene Background" />
+    <canvas id="rain-canvas"></canvas>
+    <img id="player" src="idle_normal.png" alt="Player" />
+
+    <div id="hud">
+      <div class="badge" id="location-label">📍 家裡</div>
+      <div class="badge" id="state-label">服裝：一般</div>
+    </div>
+
+    <div id="interact-hint">按 E / 空白鍵 互動</div>
+
+    <div id="dialogue-box">
+      <p id="dialogue-text"></p>
+      <div id="dialogue-tip">按空白鍵 / 點擊對話框繼續</div>
+    </div>
+
+    <div id="fade-overlay"></div>
+  </div>
+
+  <div id="controls">
+    <button class="ctrl-btn" id="btn-left">◀ 往左走 (A)</button>
+    <button class="ctrl-btn primary" id="btn-action">互動 (E / 空白鍵)</button>
+    <button class="ctrl-btn" id="btn-right">往右走 (D) ▶</button>
+    <button class="ctrl-btn" id="btn-reset">重新開始</button>
+  </div>
+
+  <script>
+    // ====== 遊戲狀態 ======
+    const scenes = [
+      {
+        id: 'home',
+        name: '📍 家裡',
+        bg: 'home.png',
+        rain: false,
+        enterText: '外面好像下雨了⋯⋯出門前先去右邊的櫃子拿黃色雨衣吧。',
+        interactables: [
+          {
+            x: 720,
+            range: 110,
+            hint: '按 E 穿上黃色雨衣',
+            onInteract: () => {
+              if (!state.hasRaincoat) {
+                state.hasRaincoat = true;
+                state.coatState = 'raincoat';
+                updatePlayerSprite();
+                showDialogue('穿上了黃色雨衣！現在可以放心出門去學校了。往右邊走吧！');
+              } else {
+                showDialogue('已經穿好雨衣了，趕快出門吧，不然要遲到了。');
+              }
+            }
+          }
+        ]
+      },
+      {
+        id: 'street',
+        name: '📍 上學的街道',
+        bg: 'street.png',
+        rain: true,
+        enterText: '雨下得比想像中還大，電線桿上的傳單都被淋濕了。',
+        interactables: []
+      },
+      {
+        id: 'playground',
+        name: '📍 操場',
+        bg: 'playground.jpg',
+        rain: true,
+        enterText: '操場上空無一人，籃球架在雨霧裡靜靜地站著。快進走廊躲雨吧！',
+        interactables: []
+      },
+      {
+        id: 'corridor_puddle',
+        name: '📍 走廊（水窪）',
+        bg: 'corridor_puddle.png',
+        rain: false,
+        enterText: '終於進到室內了！牆上的日曆寫著 7 號，地上還有一灘水窪。',
+        interactables: [
+          {
+            x: 560,
+            range: 130,
+            hint: '按 E 脫下濕雨衣',
+            onInteract: () => {
+              if (state.coatState === 'raincoat') {
+                state.coatState = 'wetcoat';
+                updatePlayerSprite();
+                showDialogue('把雨衣脫下來抱在懷裡，水滴答滴答地落下來⋯⋯');
+              } else if (state.coatState === 'normal') {
+                showDialogue('沒有穿雨衣，衣服有點淋濕了。');
+              } else {
+                showDialogue('雨衣已經脫下來拿在手上了，小心別滑倒！');
+              }
+            }
+          }
+        ]
+      },
+      {
+        id: 'corridor_running',
+        name: '📍 走廊',
+        bg: 'corridor_running.png',
+        rain: false,
+        enterText: '「快點！要打鐘了！」前面有兩個同學飛快地跑了過去。',
+        interactables: []
+      },
+      {
+        id: 'classroom',
+        name: '📍 教室',
+        bg: 'classroom.png',
+        rain: false,
+        enterText: '呼，終於在打鐘前趕到教室了！黑板上還留著昨天的數學題。',
+        interactables: [
+          {
+            x: 480,
+            range: 180,
+            hint: '按 E 查看黑板',
+            onInteract: () => {
+              showDialogue('黑板上寫著「値日生：4、5」以及「23 + 49 = 72」。雨天的一天就這樣開始了！（遊戲完成，可按下方重新開始）');
+            }
+          }
+        ]
+      }
+    ];
+
+    const state = {
+      sceneIndex: 0,
+      x: 130,
+      facing: 1, // 1: right, -1: left
+      moving: false,
+      hasRaincoat: false,
+      coatState: 'normal', // 'normal' | 'raincoat' | 'wetcoat'
+      dialogueActive: false,
+      visited: new Set()
+    };
+
+    const keys = { left: false, right: false };
+
+    // DOM 元素
+    const wrapper = document.getElementById('game-wrapper');
+    const sceneBg = document.getElementById('scene-bg');
+    const playerEl = document.getElementById('player');
+    const locationLabel = document.getElementById('location-label');
+    const stateLabel = document.getElementById('state-label');
+    const interactHint = document.getElementById('interact-hint');
+    const dialogueBox = document.getElementById('dialogue-box');
+    const dialogueText = document.getElementById('dialogue-text');
+    const fadeOverlay = document.getElementById('fade-overlay');
+    const rainCanvas = document.getElementById('rain-canvas');
+    const ctx = rainCanvas.getContext('2d');
+
+    // ====== 對話系統 ======
+    function showDialogue(text) {
+      dialogueText.textContent = text;
+      dialogueBox.classList.add('show');
+      state.dialogueActive = true;
+    }
+
+    function hideDialogue() {
+      dialogueBox.classList.remove('show');
+      state.dialogueActive = false;
+    }
+
+    dialogueBox.addEventListener('click', hideDialogue);
+
+    // ====== 角色圖片更新 ======
+    function updatePlayerSprite() {
+      const coatNames = {
+        normal: '一般',
+        raincoat: '黃色雨衣',
+        wetcoat: '抱著濕雨衣'
+      };
+      stateLabel.textContent = `服裝：${coatNames[state.coatState]}`;
+
+      if (state.moving && state.coatState === 'normal') {
+        playerEl.src = 'walk_normal.jpg';
+        playerEl.classList.add('blend-walk');
+      } else {
+        playerEl.classList.remove('blend-walk');
+        if (state.coatState === 'raincoat') {
+          playerEl.src = 'idle_raincoat.png';
+        } else if (state.coatState === 'wetcoat') {
+          playerEl.src = 'idle_wetcoat.png';
+        } else {
+          playerEl.src = 'idle_normal.png';
+        }
+      }
+
+      playerEl.style.left = `${state.x}px`;
+      playerEl.style.transform = `translateX(-50%) scaleX(${state.facing})`;
+    }
+
+    // ====== 場景切換 ======
+    let isTransitioning = false;
+    function changeScene(newIndex, spawnX) {
+      if (isTransitioning || newIndex < 0 || newIndex >= scenes.length) return;
+      isTransitioning = true;
+      fadeOverlay.classList.add('show');
+
+      setTimeout(() => {
+        state.sceneIndex = newIndex;
+        state.x = spawnX;
+        const sc = scenes[state.sceneIndex];
+        sceneBg.src = sc.bg;
+        locationLabel.textContent = sc.name;
+        updatePlayerSprite();
+
+        if (!state.visited.has(sc.id) && sc.enterText) {
+          state.visited.add(sc.id);
+          showDialogue(sc.enterText);
+        }
+
+        fadeOverlay.classList.remove('show');
+        isTransitioning = false;
+      }, 320);
+    }
+
+    // ====== 互動偵測 ======
+    function getActiveInteractable() {
+      const sc = scenes[state.sceneIndex];
+      for (const item of sc.interactables) {
+        if (Math.abs(state.x - item.x) <= item.range) {
+          return item;
+        }
+      }
+      return null;
+    }
+
+    function triggerAction() {
+      if (state.dialogueActive) {
+        hideDialogue();
+        return;
+      }
+      const item = getActiveInteractable();
+      if (item) {
+        item.onInteract();
+      }
+    }
+
+    // ====== 雨滴特效 ======
+    let drops = [];
+    function initRain() {
+      rainCanvas.width = 960;
+      rainCanvas.height = 540;
+      drops = Array.from({ length: 90 }, () => ({
+        x: Math.random() * rainCanvas.width,
+        y: Math.random() * rainCanvas.height,
+        len: 14 + Math.random() * 14,
+        speed: 10 + Math.random() * 8
+      }));
+    }
+
+    function drawRain() {
+      ctx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+      if (!scenes[state.sceneIndex].rain) return;
+      ctx.strokeStyle = 'rgba(215, 232, 255, 0.45)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (const d of drops) {
+        ctx.moveTo(d.x, d.y);
+        ctx.lineTo(d.x - 4, d.y + d.len);
+        d.x -= 2.2;
+        d.y += d.speed;
+        if (d.y > rainCanvas.height) {
+          d.y = -20;
+          d.x = Math.random() * (rainCanvas.width + 120);
+        }
+      }
+      ctx.stroke();
+    }
+
+    // ====== 主迴圈 ======
+    const SPEED = 4.2;
+    const STAGE_W = 960;
+    function gameLoop() {
+      if (!state.dialogueActive && !isTransitioning) {
+        let moving = false;
+        if (keys.left) {
+          state.x -= SPEED;
+          state.facing = -1;
+          moving = true;
+        }
+        if (keys.right) {
+          state.x += SPEED;
+          state.facing = 1;
+          moving = true;
+        }
+        state.moving = moving;
+
+        // 邊界換場景
+        if (state.x < 35) {
+          if (state.sceneIndex > 0) {
+            changeScene(state.sceneIndex - 1, STAGE_W - 80);
+          } else {
+            state.x = 35;
+          }
+        } else if (state.x > STAGE_W - 35) {
+          if (state.sceneIndex < scenes.length - 1) {
+            changeScene(state.sceneIndex + 1, 80);
+          } else {
+            state.x = STAGE_W - 35;
+          }
+        }
+
+        // 走路微微上下彈跳
+        if (moving) {
+          playerEl.style.bottom = `${6 + Math.abs(Math.sin(Date.now() / 110)) * 1.4}%`;
+        } else {
+          playerEl.style.bottom = '6%';
+        }
+
+        updatePlayerSprite();
+
+        // 互動提示
+        const item = getActiveInteractable();
+        if (item) {
+          interactHint.textContent = item.hint;
+          interactHint.classList.add('show');
+        } else {
+          interactHint.classList.remove('show');
+        }
+      } else {
+        interactHint.classList.remove('show');
+      }
+
+      drawRain();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // ====== 輸入控制 ======
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') keys.right = true;
+      if (e.key.toLowerCase() === 'e' || e.key === ' ') {
+        e.preventDefault();
+        triggerAction();
+      }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd') keys.right = false;
+    });
+
+    // 手機/滑鼠按鈕
+    const bindHold = (id, dir) => {
+      const btn = document.getElementById(id);
+      const start = (e) => { e.preventDefault(); keys[dir] = true; };
+      const end = () => { keys[dir] = false; };
+      btn.addEventListener('mousedown', start);
+      btn.addEventListener('touchstart', start);
+      window.addEventListener('mouseup', end);
+      window.addEventListener('touchend', end);
+    };
+    bindHold('btn-left', 'left');
+    bindHold('btn-right', 'right');
+    document.getElementById('btn-action').addEventListener('click', triggerAction);
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      state.sceneIndex = 0;
+      state.x = 130;
+      state.facing = 1;
+      state.hasRaincoat = false;
+      state.coatState = 'normal';
+      state.visited.clear();
+      sceneBg.src = scenes[0].bg;
+      locationLabel.textContent = scenes[0].name;
+      updatePlayerSprite();
+      showDialogue(scenes[0].enterText);
+    });
+
+    // 啟動遊戲
+    initRain();
+    state.visited.add('home');
+    showDialogue(scenes[0].enterText);
+    gameLoop();
+  </script>
+</body>
+</html>
