@@ -455,6 +455,12 @@
       scoreLabel.textContent = `安全指數：${state.score >= 0 ? '+' + state.score : state.score}`;
     }
 
+   const PLAYER_BOTTOMS = {
+      normal:   { idle: '-25%', walk: '-30%' },
+      raincoat: { idle: '-25%', walk: '-30%' },
+      wetcoat:  { idle: '-25%', walk: '-30%' }
+    };
+
     let currentSpriteSrc = '';
     function updatePlayer() {
       const spriteSet = PLAYER_SPRITES[state.coat];
@@ -465,8 +471,8 @@
         playerEl.src = desiredSrc;
       }
 
-      // 走路 GIF 使用 bottom: -30%，待機使用 bottom: -25%
-      playerEl.style.bottom = state.moving ? '-30%' : '-25%';
+      const bottomSet = PLAYER_BOTTOMS[state.coat] || PLAYER_BOTTOMS.normal;
+      playerEl.style.bottom = state.moving ? bottomSet.walk : bottomSet.idle;
       playerEl.style.left = `${state.x}px`;
       playerEl.style.transform = `translateX(-50%) scaleX(${state.facing})`;
     }
