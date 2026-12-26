@@ -43,7 +43,7 @@
       pointer-events: none;
       z-index: 2;
     }
-    /* 人物高度 120%，位置下移至 bottom: -25% */
+    /* 人物高度 120%；待機預設 bottom: -25%，走路時由 JS 改為 -35% */
     #player {
       position: absolute;
       bottom: -25%;
@@ -439,6 +439,7 @@
       const idleSrc = PLAYER_SPRITES[state.coat].idle;
       if (!playerEl.src.endsWith(idleSrc)) {
         playerEl.src = idleSrc;
+        playerEl.style.bottom = '-25%';
       }
     };
 
@@ -464,6 +465,8 @@
         playerEl.src = desiredSrc;
       }
 
+      // 走路 GIF 使用 bottom: -35%，待機使用 bottom: -25%
+      playerEl.style.bottom = state.moving ? '-35%' : '-25%';
       playerEl.style.left = `${state.x}px`;
       playerEl.style.transform = `translateX(-50%) scaleX(${state.facing})`;
     }
