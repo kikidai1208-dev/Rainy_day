@@ -43,7 +43,7 @@
       pointer-events: none;
       z-index: 2;
     }
-    /* 人物高度 120%；待機預設 bottom: -25%，走路時由 JS 改為 -35% */
+    /* 人物高度 120%；待機預設 bottom: -25%，走路時由 JS 改為 -30% */
     #player {
       position: absolute;
       bottom: -25%;
@@ -465,8 +465,8 @@
         playerEl.src = desiredSrc;
       }
 
-      // 走路 GIF 使用 bottom: -35%，待機使用 bottom: -25%
-      playerEl.style.bottom = state.moving ? '-35%' : '-25%';
+      // 走路 GIF 使用 bottom: -30%，待機使用 bottom: -25%
+      playerEl.style.bottom = state.moving ? '-30%' : '-25%';
       playerEl.style.left = `${state.x}px`;
       playerEl.style.transform = `translateX(-50%) scaleX(${state.facing})`;
     }
